@@ -1,6 +1,6 @@
 # 🎬 Zack D. Films Low-Poly Three.js Studio (`zackd-threejs-studio`)
 
-An autonomous AI agent skill for **Freebuff** (and compatible coding agents) that turns a single prompt—or a request for viral research—into a fully rendered, frame-inspected **2K / 1080p MP4 explainer video** built in faceted, bevel-edged low-poly **Three.js**.
+An autonomous AI agent skill for **./** (and compatible coding agents) that turns a single prompt—or a request for viral research—into a fully rendered, frame-inspected **2K / 1080p MP4 explainer video** built in faceted, bevel-edged low-poly **Three.js**.
 
 Engineered around Zack D. Films' signature pacing of **physical thought experiments, "what-if" anatomical/physics tests, and hidden functional mechanics**, this pipeline handles everything from idea research and choreography to procedural foley, **Cartesia TTS** narration, frame-by-frame visual QA, and FFmpeg video export.
 
@@ -21,7 +21,7 @@ Engineered around Zack D. Films' signature pacing of **physical thought experime
 
 ```text
 <project-root>/
-├── .freebuff/
+├── ..//
 │   └── skills/
 │       └── zackd-threejs-studio/
 │           └── SKILL.md                   # Master autonomous pipeline skill
@@ -50,8 +50,8 @@ Engineered around Zack D. Films' signature pacing of **physical thought experime
 ### 1. Install the Skill
 Place `SKILL.md` into your workspace skill directory:
 ```bash
-mkdir -p .freebuff/skills/zackd-threejs-studio
-# Copy SKILL.md into .freebuff/skills/zackd-threejs-studio/SKILL.md
+mkdir -p ./skills/zackd-threejs-studio
+# Copy SKILL.md into ..//skills/zackd-threejs-studio/SKILL.md
 ```
 *(Optional: Mirror to `.agents/skills/zackd-threejs-studio/SKILL.md` for cross-agent compatibility.)*
 
@@ -62,8 +62,8 @@ The TTS script reads `CARTESIA_API_KEY` from your environment (or uses the confi
 export CARTESIA_API_KEY="your_cartesia_api_key"
 ```
 
-### 3. Trigger in Freebuff
-Open your project root in **Freebuff** and start with either prompt:
+### 3. Trigger in ./
+Open your project root in **./** and start with either prompt:
 
 - **Pitch 5 fresh concepts first:**
   > `Use zackd-threejs-studio and pitch me 5 concepts.`
@@ -92,4 +92,4 @@ Follow the interactive prompt to confirm **Aspect Ratio** (`9:16` or `16:9`) and
 
 - **Node.js** `v18+` (used by the agent to auto-install `playwright` and `ffmpeg-static` on first run)
 - **Git** (optional; used to sync external Three.js reference rules automatically)
-- **Freebuff** (or any skill-compatible AI coding agent with shell and file-system access)
+- **./** (or any skill-compatible AI coding agent with shell and file-system access)
