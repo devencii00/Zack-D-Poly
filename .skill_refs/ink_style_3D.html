@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ink-Outlined 2.5D Comic Character Studio (10 Age & Gender Variants)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0e131b;
+      color: #f8fafc;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #131924; }
+    ::-webkit-scrollbar-thumb { background: #2d384d; border-radius: 999px; }
+  </style>
+</head>
+<body class="w-screen h-screen overflow-hidden bg-[#8ec3eb]">
+
+  <!-- Fullscreen 3D Viewport -->
+  <main class="w-full h-full relative" id="viewportContainer"></main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. GLOSSY CEL-SHADING & IMPERFECT INVERTED-HULL INK OUTLINE SYSTEM
+      // =========================================================================
+      const outlineMeshes = [];
+
+      const blackOutlineMat = new THREE.MeshBasicMaterial({
+        color: 0x090b10,
+        side: THREE.BackSide
+      });
+
+      // Lightweight glossy material (gives crisp shiny specular highlights like the video without heavy PBR overhead)
+      function makeGlossyCelMat(opts = {}) {
+        return new THREE.MeshPhongMaterial({
+          color: opts.color !== undefined ? opts.color : 0xffffff,
+          map: opts.map || null,
+          specular: opts.specular !== undefined ? opts.specular : 0xfff8e7,
+          shininess: opts.shininess !== undefined ? opts.shininess : 58,
+          flatShading: false
+        });
+      }
+
+      // Strong multi-frequency organic wobble so shapes look hand-drawn, asymmetrical & non-uniform
+      function applyHandDrawnImperfection(geometry, wobbleAmt = 0.022, seed = 1) {
+        const pos = geometry.attributes.position;
+        if (!pos) return geometry;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const y = pos.getY(i);
+          const z = pos.getZ(i);
+
+          // Low-frequency macro asymmetry (makes left/right & top/bottom intentionally uneven)
+          const macroX = Math.sin(y * 3.8 + seed * 2.1) * 0.65 + Math.cos(z * 4.2 - seed) * 0.35;
+          const macroY = Math.cos(x * 4.1 + seed * 1.7) * 0.55;
+          const macroZ = Math.sin(x * 3.5 + y * 3.1 + seed * 3.3) * 0.6;
+
+          // Medium-frequency hand-sketch waviness
+          const microX = Math.sin(x * 11.3 + y * 8.7 + z * 9.1 + seed * 4.2) * 0.45;
+          const microY = Math.cos(x * 9.5 - y * 12.1 + z * 8.3 + seed * 2.9) * 0.4;
+          const microZ = Math.sin(x * 7.9 + y * 10.6 - z * 11.4 + seed * 6.1) * 0.45;
+
+          pos.setXYZ(
+            i,
+            x + (macroX + microX) * wobbleAmt,
+            y + (macroY + microY) * wobbleAmt * 0.85,
+            z + (macroZ + microZ) * wobbleAmt
+          );
+        }
+        pos.needsUpdate = true;
+        geometry.computeVertexNormals();
+        return geometry;
+      }
+
+      function createOutlinedMesh(geometry, material, thickness = 0.017, castShadow = true, wobbleSeed = 0, wobbleAmt = 0.02) {
+        if (wobbleSeed > 0) {
+          applyHandDrawnImperfection(geometry, wobbleAmt, wobbleSeed);
+        }
+        const group = new THREE.Group();
+        const mainMesh = new THREE.Mesh(geometry, material);
+        mainMesh.castShadow = castShadow;
+        mainMesh.receiveShadow = true;
+        group.add(mainMesh);
+
+        // Build inflated back-face hull with organic ink thickness jitter
+        const outlineGeo = geometry.clone();
+        const pos = outlineGeo.attributes.position;
+        const norm = outlineGeo.attributes.normal;
+        if (pos && norm) {
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            const y = pos.getY(i);
+            const z = pos.getZ(i);
+            const strokeJitter = 1.0 + 0.32 * Math.sin(x * 16.0 + y * 14.0 + z * 18.0 + wobbleSeed);
+            const t = thickness * strokeJitter;
+            pos.setXYZ(
+              i,
+              x + norm.getX(i) * t,
+              y + norm.getY(i) * t,
+              z + norm.getZ(i) * t
+            );
+          }
+          pos.needsUpdate = true;
+        }
+        const outlineMesh = new THREE.Mesh(outlineGeo, blackOutlineMat);
+        group.add(outlineMesh);
+        outlineMeshes.push(outlineMesh);
+
+        return group;
+      }
+
+      // =========================================================================
+      // 2. GLOSSY ILLUSTRATED CANVAS TEXTURES (OUTFITS, FACES & PROPS)
+      // =========================================================================
+      function hexStr(hex) {
+        return '#' + hex.toString(16).padStart(6, '0');
+      }
+
+      function createOutfitTexture(spec) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        const c = spec.colors;
+
+        ctx.fillStyle = hexStr(c.top);
+        ctx.fillRect(0, 0, 512, 345);
+
+        ctx.fillStyle = hexStr(c.bottom);
+        ctx.fillRect(0, 345, 512, 167);
+
+        // Glossy rim highlight streak + cel shadow side (matches the shiny look in your screenshots!)
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+        ctx.fillRect(0, 0, 92, 512);
+        ctx.fillRect(420, 0, 92, 512);
+
+        const shineGrad = ctx.createLinearGradient(110, 0, 175, 0);
+        shineGrad.addColorStop(0, 'rgba(255, 255, 255, 0.38)');
+        shineGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+        ctx.fillStyle = shineGrad;
+        ctx.fillRect(110, 0, 65, 512);
+
+        ctx.strokeStyle = '#090b10';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const inkLine = (x1, y1, x2, y2, w = 5) => {
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          const mx = (x1 + x2) * 0.5 + Math.sin(x1 + y2) * 3.2;
+          const my = (y1 + y2) * 0.5 + Math.cos(y1 + x2) * 3.2;
+          ctx.quadraticCurveTo(mx, my, x2, y2);
+          ctx.stroke();
+        };
+
+        if (c.pattern === 'uniform' || c.pattern === 'jacket') {
+          inkLine(256, 36, 258, 336, 5);
+
+          ctx.fillStyle = hexStr(c.accent);
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(204, 22); ctx.lineTo(256, 86); ctx.lineTo(220, 100); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(308, 22); ctx.lineTo(256, 86); ctx.lineTo(292, 100); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+
+          const drawPocket = (px, py, pw, ph) => {
+            ctx.fillStyle = hexStr(c.accent);
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            ctx.roundRect(px, py, pw, ph, 6);
+            ctx.fill();
+            ctx.stroke();
+            inkLine(px, py + ph * 0.36, px + pw, py + ph * 0.36, 4);
+            ctx.fillStyle = '#090b10';
+            ctx.beginPath();
+            ctx.arc(px + pw * 0.5, py + ph * 0.58, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          };
+          drawPocket(172, 114, 54, 54);
+          drawPocket(286, 114, 54, 54);
+          drawPocket(168, 222, 62, 64);
+          drawPocket(282, 222, 62, 64);
+
+          [126, 176, 226, 276].forEach(by => {
+            ctx.fillStyle = hexStr(c.accent);
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(243, by, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+        } else if (c.pattern === 'hoodie') {
+          inkLine(255, 42, 257, 336, 5);
+          ctx.fillStyle = 'rgba(0,0,0,0.08)';
+          ctx.beginPath();
+          ctx.roundRect(184, 222, 144, 94, 18);
+          ctx.fill();
+          ctx.stroke();
+          inkLine(236, 54, 231, 125, 5);
+          inkLine(276, 54, 281, 125, 5);
+        }
+
+        // Utility belt & pouches
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(0, 334, 512, 28);
+        inkLine(0, 334, 512, 334, 5);
+        inkLine(0, 362, 512, 362, 5);
+
+        [150, 187, 295, 332].forEach(bx => {
+          ctx.fillStyle = hexStr(c.accent);
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.roundRect(bx, 331, 28, 34, 4);
+          ctx.fill();
+          ctx.stroke();
+          inkLine(bx, 343, bx + 28, 343, 3.5);
+        });
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.roundRect(236, 331, 40, 34, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      // Dynamic Animated 2D Cartoon Face Renderer
+      function drawDynamicFace(canvas, spec, animState) {
+        const ctx = canvas.getContext('2d');
+        const c = spec.colors;
+        const { expression, blink, lookX, lookY, mouthOpen, browBounce } = animState;
+
+        ctx.clearRect(0, 0, 512, 512);
+
+        ctx.fillStyle = hexStr(c.skin);
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Glossy cheek/forehead highlight + lower jaw cel shadow
+        const topShine = ctx.createRadialGradient(215, 205, 10, 215, 205, 110);
+        topShine.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
+        topShine.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = topShine;
+        ctx.fillRect(0, 0, 512, 512);
+
+        const grad = ctx.createLinearGradient(0, 280, 0, 512);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, 'rgba(0,0,0,0.12)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 280, 512, 232);
+
+        const cx = 256 + lookX * 5;
+        const cy = 266 + lookY * 4;
+
+        ctx.strokeStyle = '#090b10';
+        ctx.fillStyle = '#090b10';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (spec.gender === 'F') {
+          ctx.fillStyle = 'rgba(244, 114, 182, 0.30)';
+          ctx.beginPath(); ctx.ellipse(cx - 72, cy + 16, 20, 11, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(cx + 72, cy + 16, 20, 11, 0, 0, Math.PI * 2); ctx.fill();
+        }
+
+        if (spec.stage === 'senior') {
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.38)';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(cx - 38, cy - 68); ctx.quadraticCurveTo(cx, cy - 74, cx + 38, cy - 68);
+          ctx.moveTo(cx - 28, cy - 82); ctx.quadraticCurveTo(cx, cy - 88, cx + 28, cy - 82);
+          ctx.moveTo(cx - 58, cy + 15); ctx.quadraticCurveTo(cx - 38, cy + 23, cx - 20, cy + 15);
+          ctx.moveTo(cx + 20, cy + 15); ctx.quadraticCurveTo(cx + 38, cy + 23, cx + 58, cy + 15);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = '#090b10';
+        ctx.fillStyle = '#090b10';
+
+        // Eyes & brows
+        [-1, 1].forEach((s) => {
+          const ex = cx + s * 40;
+          const ey = cy - 12;
+
+          if (blink > 0.5) {
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.moveTo(ex - 20, ey + 2);
+            ctx.quadraticCurveTo(ex, ey + 5, ex + 20, ey + 2);
+            ctx.stroke();
+          } else if (expression === 'smirk') {
+            ctx.fillStyle = '#ffffff';
+            ctx.lineWidth = 5.5;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 19, 0, Math.PI);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#090b10';
+            ctx.beginPath();
+            ctx.arc(ex + lookX * 6, ey + 6 + lookY * 3, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            const lift = s === -1 ? -5 - browBounce * 4 : browBounce * 2;
+            ctx.lineWidth = 7.5;
+            ctx.beginPath();
+            ctx.moveTo(ex - 22, ey - 15 + lift);
+            ctx.quadraticCurveTo(ex, ey - 20 + lift, ex + 22, ey - 17 + lift);
+            ctx.stroke();
+          } else if (expression === 'determined') {
+            ctx.fillStyle = '#ffffff';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.ellipse(ex, ey, 18, 13, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#090b10';
+            ctx.beginPath();
+            ctx.arc(ex + lookX * 5, ey + lookY * 3, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(ex - s * 22, ey - 26 - browBounce * 3);
+            ctx.lineTo(ex + s * 20, ey - 12 - browBounce * 3);
+            ctx.stroke();
+          } else if (expression === 'shocked') {
+            ctx.fillStyle = '#ffffff';
+            ctx.lineWidth = 5.5;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 22, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#090b10';
+            ctx.beginPath();
+            ctx.arc(ex + lookX * 6, ey + lookY * 4, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.moveTo(ex - 20, ey - 28 + s * 5 - browBounce * 4);
+            ctx.quadraticCurveTo(ex, ey - 36 - browBounce * 4, ex + 20, ey - 28 - s * 5 - browBounce * 4);
+            ctx.stroke();
+          } else {
+            ctx.lineWidth = 7.5;
+            ctx.beginPath();
+            ctx.arc(ex, ey + 5, 17, Math.PI * 1.12, Math.PI * 1.88);
+            ctx.stroke();
+
+            ctx.lineWidth = 6.5;
+            ctx.beginPath();
+            ctx.moveTo(ex - 18, ey - 19 - browBounce * 4);
+            ctx.quadraticCurveTo(ex, ey - 26 - browBounce * 4, ex + 18, ey - 19 - browBounce * 4);
+            ctx.stroke();
+          }
+
+          if (spec.gender === 'F') {
+            ctx.strokeStyle = '#090b10';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(ex + s * 18, ey - 2);
+            ctx.lineTo(ex + s * 28, ey - 10);
+            ctx.stroke();
+          }
+        });
+
+        if (expression === 'shocked') {
+          ctx.fillStyle = '#bae6fd';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx + 88, cy - 45);
+          ctx.quadraticCurveTo(cx + 102, cy - 20, cx + 88, cy - 14);
+          ctx.quadraticCurveTo(cx + 74, cy - 20, cx + 88, cy - 45);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Animated mouth
+        const mScaleY = 1.0 + mouthOpen * 0.55;
+        ctx.save();
+        ctx.translate(cx, cy + 40);
+        ctx.scale(1.0 - mouthOpen * 0.08, mScaleY);
+
+        if (expression === 'smirk') {
+          if (mouthOpen > 0.35) {
+            ctx.fillStyle = '#ffffff';
+            ctx.lineWidth = 5.5;
+            ctx.beginPath();
+            ctx.moveTo(-28, -4);
+            ctx.quadraticCurveTo(0, -8, 30, -6);
+            ctx.quadraticCurveTo(18, 18, -28, -4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(-20, 2); ctx.lineTo(22, 1);
+            ctx.stroke();
+          } else {
+            ctx.lineWidth = 6.5;
+            ctx.beginPath();
+            ctx.moveTo(-24, 2);
+            ctx.quadraticCurveTo(4, 12, 28, -4);
+            ctx.stroke();
+          }
+        } else if (expression === 'determined') {
+          ctx.fillStyle = '#ffffff';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.roundRect(-32, -10, 64, 25, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(-32, 2); ctx.lineTo(32, 2);
+          ctx.moveTo(-12, -10); ctx.lineTo(-12, 15);
+          ctx.moveTo(12, -10); ctx.lineTo(12, 15);
+          ctx.stroke();
+        } else if (expression === 'shocked') {
+          ctx.fillStyle = '#7f1d1d';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.ellipse(0, 4, 18, 20, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.arc(0, -10, 28, 0, Math.PI);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(-24, 2); ctx.lineTo(24, 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        if (c.hasMustache) {
+          ctx.fillStyle = hexStr(c.hair);
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + 16);
+          ctx.quadraticCurveTo(cx - 32, cy + 10, cx - 46, cy + 30);
+          ctx.quadraticCurveTo(cx - 18, cy + 32, cx, cy + 23);
+          ctx.quadraticCurveTo(cx + 18, cy + 32, cx + 46, cy + 30);
+          ctx.quadraticCurveTo(cx + 32, cy + 10, cx, cy + 16);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // =========================================================================
+      // 3. RETAINED 3 DISTINCT CHARACTERS + 3 SAMPLE OUTLINED PROPS
+      // =========================================================================
+      const CHARACTER_ROSTER = [
+        {
+          id: 1, code: 'CHAR-01', name: 'Hero Traveler (Male)', age: '26 yrs', stage: 'young', gender: 'M',
+          height: 1.74, headScale: 1.05, torsoH: 0.68, torsoR: 0.215, legLen: 0.54, armLen: 0.48,
+          summary: 'Non-uniform bean torso, utility belt, black stick feet & glossy highlight',
+          colors: { skin: 0xfef5e7, top: 0xd9a74a, accent: 0xf3d078, bottom: 0x4b5563, hair: 0x2c1e18, pattern: 'uniform', hairStyle: 'quiff' }
+        },
+        {
+          id: 2, code: 'CHAR-02', name: 'City Explorer (Female)', age: '24 yrs', stage: 'young', gender: 'F',
+          height: 1.66, headScale: 1.01, torsoH: 0.63, torsoR: 0.195, legLen: 0.52, armLen: 0.45,
+          summary: 'Asymmetrical bob hair, coral hoodie, black stick feet & glossy rim sheen',
+          colors: { skin: 0xfbe8d8, top: 0xf97316, accent: 0xffedd5, bottom: 0x1e3a8a, hair: 0x181312, pattern: 'hoodie', hairStyle: 'bob' }
+        },
+        {
+          id: 3, code: 'CHAR-03', name: 'Veteran Scout (Senior)', age: '70 yrs', stage: 'senior', gender: 'M',
+          height: 1.66, headScale: 1.05, torsoH: 0.65, torsoR: 0.22, legLen: 0.49, armLen: 0.45,
+          summary: 'Bushy mustache, silver hair, olive jacket, black stick feet & glossy sheen',
+          colors: { skin: 0xf6e4d2, top: 0x65734b, accent: 0xa3b18a, bottom: 0x334155, hair: 0xe2e8f0, pattern: 'jacket', hasMustache: true, hairStyle: 'receding' }
+        }
+      ];
+
+      // =========================================================================
+      // 4. IMPERFECT HAND-DRAWN CHARACTER BUILDER (WITH BLACK STICK FEET)
+      // =========================================================================
+      function buildComicCharacter(spec) {
+        const root = new THREE.Group();
+        root.userData.spec = spec;
+        const c = spec.colors;
+        const seed = spec.id * 5.3;
+
+        const faceCanvas = document.createElement('canvas');
+        faceCanvas.width = 512;
+        faceCanvas.height = 512;
+        drawDynamicFace(faceCanvas, spec, {
+          expression: 'smirk',
+          blink: 0,
+          lookX: 0,
+          lookY: 0,
+          mouthOpen: 0,
+          browBounce: 0
+        });
+        const faceTex = new THREE.CanvasTexture(faceCanvas);
+        faceTex.anisotropy = 4;
+
+        const torsoMat = makeGlossyCelMat({ map: createOutfitTexture(spec), shininess: 62 });
+        const headMat = makeGlossyCelMat({ map: faceTex, shininess: 70 });
+        const hairMat = makeGlossyCelMat({ color: c.hair, shininess: 48 });
+        const inkMat = new THREE.MeshBasicMaterial({ color: 0x090b10 });
+
+        // --- 1. Imperfect Non-Uniform Bean / Potato Torso ---
+        const pelvisGroup = new THREE.Group();
+        pelvisGroup.position.y = spec.legLen;
+        root.add(pelvisGroup);
+
+        const bodyLen = Math.max(0.14, spec.torsoH - spec.torsoR * 2.0);
+        const capsulePts = [];
+        const capSegs = 10;
+        const halfCyl = bodyLen * 0.5;
+        for (let i = 0; i <= capSegs; i++) {
+          const a = -Math.PI * 0.5 + (i / capSegs) * (Math.PI * 0.5);
+          capsulePts.push(new THREE.Vector2(Math.cos(a) * spec.torsoR, -halfCyl + Math.sin(a) * spec.torsoR));
+        }
+        for (let i = 0; i <= capSegs; i++) {
+          const a = (i / capSegs) * (Math.PI * 0.5);
+          capsulePts.push(new THREE.Vector2(Math.cos(a) * spec.torsoR, halfCyl + Math.sin(a) * spec.torsoR));
+        }
+        const bodyGeo = new THREE.LatheGeometry(capsulePts, 24);
+
+        // Non-uniform hand-sketched bean asymmetry (wider bottom, slight slouch lean, uneven sides)
+        const bPos = bodyGeo.attributes.position;
+        for (let i = 0; i < bPos.count; i++) {
+          const x = bPos.getX(i);
+          const y = bPos.getY(i);
+          const z = bPos.getZ(i);
+          const t = (y / (spec.torsoH * 0.5)) * 0.5 + 0.5;
+          const pearTaper = 1.08 - t * 0.14;
+          const slouchX = Math.sin(t * Math.PI) * 0.016 * (spec.id % 2 === 0 ? -1 : 1);
+          bPos.setXYZ(i, x * pearTaper + slouchX, y, z * 0.82 * pearTaper);
+        }
+        bPos.needsUpdate = true;
+        bodyGeo.computeVertexNormals();
+        bodyGeo.rotateY(-Math.PI / 2);
+
+        const torsoMesh = createOutlinedMesh(bodyGeo, torsoMat, 0.018, true, seed, 0.024);
+        torsoMesh.position.y = spec.torsoH * 0.5;
+        pelvisGroup.add(torsoMesh);
+
+        // --- 2. Imperfect Oversized Hand-Drawn Head ---
+        const headR = 0.245 * spec.headScale;
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, spec.torsoH + headR * 0.90, 0.012);
+        pelvisGroup.add(headGroup);
+
+        const headGeo = new THREE.SphereGeometry(headR, 26, 20);
+        headGeo.scale(1.09, 0.94, 0.95);
+        headGeo.rotateY(-Math.PI / 2);
+        const headMesh = createOutlinedMesh(headGeo, headMat, 0.019, true, seed + 1.3, 0.022);
+        headGroup.add(headMesh);
+
+        root.userData.faceCanvas = faceCanvas;
+        root.userData.faceTex = faceTex;
+
+        // --- Natural 2.5D Hand-Drawn Hairstyles (No floating cones or clipping!) ---
+        // Note: headGeo was scaled by (1.09, 0.94, 0.95) and rotated -PI/2 around Y,
+        // so its world radii are: rx = headR * 0.95, ry = headR * 0.94, rz = headR * 1.09
+        const hRx = headR * 0.95;
+        const hRy = headR * 0.94;
+        const hRz = headR * 1.09;
+
+        if (c.hairStyle === 'bob') {
+          // Smooth, rounded bob hair shell hugging the back, top, and sides of the head
+          const bobGeo = new THREE.SphereGeometry(1.0, 26, 20, 0, Math.PI * 2, 0, Math.PI * 0.60);
+          bobGeo.scale(hRx * 1.13, hRy * 1.14, hRz * 1.10);
+          const bob = createOutlinedMesh(bobGeo, hairMat, 0.017, true, seed + 2.2, 0.016);
+          bob.rotation.x = -0.46;
+          bob.position.set(0, hRy * 0.06, -hRz * 0.12);
+          headGroup.add(bob);
+
+          // Soft curved front fringe positioned cleanly high on the forehead above the eyes
+          const fringeGeo = new THREE.SphereGeometry(1.0, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
+          fringeGeo.scale(hRx * 0.96, hRy * 0.28, hRz * 0.34);
+          const fringe = createOutlinedMesh(fringeGeo, hairMat, 0.015, true, seed + 2.8, 0.012);
+          fringe.position.set(0, hRy * 0.82, hRz * 0.56);
+          fringe.rotation.set(0.32, 0, -0.06);
+          headGroup.add(fringe);
+        } else if (c.hairStyle === 'receding') {
+          // Full, clearly visible senior hair ring around the back & sides (horseshoe crown)
+          const backHairGeo = new THREE.SphereGeometry(1.0, 26, 18, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.38);
+          backHairGeo.scale(hRx * 1.14, hRy * 1.08, hRz * 1.12);
+          const backHair = createOutlinedMesh(backHairGeo, hairMat, 0.017, true, seed + 2.6, 0.016);
+          backHair.rotation.x = -0.32;
+          backHair.position.set(0, hRy * 0.04, -hRz * 0.08);
+          headGroup.add(backHair);
+
+          // Side temple tufts so the silver hair reads clearly from the front camera
+          [-1, 1].forEach((side, idx) => {
+            const tuftGeo = new THREE.SphereGeometry(1.0, 14, 10);
+            tuftGeo.scale(hRx * 0.24, hRy * 0.42, hRz * 0.46);
+            const tuft = createOutlinedMesh(tuftGeo, hairMat, 0.015, true, seed + 3.4 + idx, 0.012);
+            tuft.position.set(side * hRx * 0.98, hRy * 0.14, -hRz * 0.04);
+            tuft.rotation.z = -side * 0.14;
+            headGroup.add(tuft);
+          });
+        } else {
+          // Classic hand-drawn boy/man hair cap with soft curved front sweep (matches video reference!)
+          const capGeo = new THREE.SphereGeometry(1.0, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.50);
+          capGeo.scale(hRx * 1.11, hRy * 1.13, hRz * 1.09);
+          const cap = createOutlinedMesh(capGeo, hairMat, 0.017, true, seed + 2.1, 0.016);
+          cap.rotation.x = -0.26;
+          cap.position.set(0, hRy * 0.05, -hRz * 0.06);
+          headGroup.add(cap);
+
+          // Rounded hand-drawn front hair lock/bangs (no pointy cones!)
+          const lockGeo = new THREE.SphereGeometry(1.0, 16, 12);
+          lockGeo.scale(hRx * 0.56, hRy * 0.26, hRz * 0.38);
+          const lock = createOutlinedMesh(lockGeo, hairMat, 0.015, true, seed + 3.1, 0.014);
+          lock.position.set(0.02, hRy * 0.84, hRz * 0.56);
+          lock.rotation.set(0.32, 0.12, -0.18);
+          headGroup.add(lock);
+        }
+
+        // --- 3. Ink-Black Stick Arms & Mitten Hands ---
+        const armRadius = 0.017;
+        const upperArmL = spec.armLen * 0.52;
+        const foreArmL = spec.armLen * 0.48;
+
+        function buildStickArm(side) {
+          const shoulder = new THREE.Group();
+          shoulder.position.set(side * (spec.torsoR * 0.90), spec.torsoH * 0.72, 0.01);
+
+          const upperGeo = new THREE.CylinderGeometry(armRadius * 1.1, armRadius * 0.95, upperArmL, 8);
+          upperGeo.translate(0, -upperArmL * 0.5, 0);
+          applyHandDrawnImperfection(upperGeo, 0.005, seed + side * 4);
+          const upperMesh = new THREE.Mesh(upperGeo, inkMat);
+          upperMesh.castShadow = true;
+          shoulder.add(upperMesh);
+
+          const elbow = new THREE.Group();
+          elbow.position.y = -upperArmL;
+          shoulder.add(elbow);
+
+          elbow.add(new THREE.Mesh(new THREE.SphereGeometry(armRadius * 1.05, 8, 8), inkMat));
+
+          const foreGeo = new THREE.CylinderGeometry(armRadius * 0.95, armRadius * 0.9, foreArmL, 8);
+          foreGeo.translate(0, -foreArmL * 0.5, 0);
+          applyHandDrawnImperfection(foreGeo, 0.005, seed + side * 5);
+          const foreMesh = new THREE.Mesh(foreGeo, inkMat);
+          foreMesh.castShadow = true;
+          elbow.add(foreMesh);
+
+          const handGeo = new THREE.SphereGeometry(0.034, 10, 8);
+          handGeo.scale(1.05, 1.15, 0.85);
+          applyHandDrawnImperfection(handGeo, 0.005, seed + side * 6);
+          const hand = new THREE.Mesh(handGeo, inkMat);
+          hand.position.y = -foreArmL;
+          elbow.add(hand);
+
+          pelvisGroup.add(shoulder);
+          return { shoulder, elbow, hand };
+        }
+
+        const leftArm = buildStickArm(-1);
+        const rightArm = buildStickArm(1);
+
+        // --- 4. Ink-Black Stick Legs & Pure Black Stick Feet (matching Screenshot 4!) ---
+        const thighL = spec.legLen * 0.52;
+        const shinL = spec.legLen * 0.48;
+
+        function buildStickLeg(side) {
+          const hip = new THREE.Group();
+          hip.position.set(side * (spec.torsoR * 0.42), 0.04, 0);
+
+          const thighGeo = new THREE.CylinderGeometry(armRadius * 1.1, armRadius * 1.0, thighL, 8);
+          thighGeo.translate(0, -thighL * 0.5, 0);
+          applyHandDrawnImperfection(thighGeo, 0.005, seed + side * 7);
+          const thighMesh = new THREE.Mesh(thighGeo, inkMat);
+          thighMesh.castShadow = true;
+          hip.add(thighMesh);
+
+          const knee = new THREE.Group();
+          knee.position.y = -thighL;
+          hip.add(knee);
+
+          const shinGeo = new THREE.CylinderGeometry(armRadius * 1.0, armRadius * 0.95, shinL, 8);
+          shinGeo.translate(0, -shinL * 0.5, 0);
+          applyHandDrawnImperfection(shinGeo, 0.005, seed + side * 8);
+          const shinMesh = new THREE.Mesh(shinGeo, inkMat);
+          shinMesh.castShadow = true;
+          knee.add(shinMesh);
+
+          // Pure black hand-drawn stick foot (no bulky shoes!)
+          const footGroup = new THREE.Group();
+          footGroup.position.set(0, -shinL + 0.012, 0);
+          footGroup.rotation.y = side * 0.14;
+
+          const footLen = 0.115;
+          const footGeo = new THREE.CylinderGeometry(armRadius * 0.95, armRadius * 1.1, footLen, 8);
+          footGeo.rotateX(Math.PI / 2);
+          footGeo.translate(0, 0, footLen * 0.42);
+          applyHandDrawnImperfection(footGeo, 0.004, seed + side * 9);
+          const footMesh = new THREE.Mesh(footGeo, inkMat);
+          footMesh.castShadow = true;
+
+          const heelDot = new THREE.Mesh(new THREE.SphereGeometry(armRadius * 1.15, 8, 8), inkMat);
+          const toeDot = new THREE.Mesh(new THREE.SphereGeometry(armRadius * 1.15, 8, 8), inkMat);
+          toeDot.position.z = footLen * 0.84;
+
+          footGroup.add(footMesh, heelDot, toeDot);
+          knee.add(footGroup);
+          pelvisGroup.add(hip);
+          return { hip, knee, shoe: footGroup };
+        }
+
+        const leftLeg = buildStickLeg(-1);
+        const rightLeg = buildStickLeg(1);
+
+        root.userData.rig = {
+          pelvisGroup,
+          headGroup,
+          armL: leftArm,
+          armR: rightArm,
+          legL: leftLeg,
+          legR: rightLeg,
+          baseHipY: spec.legLen
+        };
+
+        return root;
+      }
+
+      // =========================================================================
+      // 5. MATCHING INK-OUTLINED SAMPLE PROPS (CAR, TABLE & GNARLED TREE)
+      // =========================================================================
+      function buildOutlinedTree() {
+        const tree = new THREE.Group();
+
+        // Bark texture with hand-inked vertical grooves & glossy rim highlight
+        const barkCanvas = document.createElement('canvas');
+        barkCanvas.width = 512; barkCanvas.height = 512;
+        const ctx = barkCanvas.getContext('2d');
+        ctx.fillStyle = '#9c7c58';
+        ctx.fillRect(0, 0, 512, 512);
+
+        const shine = ctx.createLinearGradient(80, 0, 170, 0);
+        shine.addColorStop(0, 'rgba(255, 248, 220, 0.42)');
+        shine.addColorStop(1, 'rgba(255, 248, 220, 0)');
+        ctx.fillStyle = shine;
+        ctx.fillRect(80, 0, 90, 512);
+
+        ctx.strokeStyle = '#090b10';
+        ctx.lineCap = 'round';
+        for (let x = 14; x < 512; x += 22) {
+          ctx.lineWidth = 3.5 + (x % 3);
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.bezierCurveTo(x + 9, 170, x - 9, 340, x + 3, 512);
+          ctx.stroke();
+        }
+        const barkTex = new THREE.CanvasTexture(barkCanvas);
+        const barkMat = makeGlossyCelMat({ map: barkTex, shininess: 42 });
+
+        // Realistic-scale gnarled trunk (~3.8m tall relative to ~1.7m characters)
+        const trunkPts = [
+          new THREE.Vector2(0.68, 0.0),
+          new THREE.Vector2(0.46, 0.45),
+          new THREE.Vector2(0.35, 1.75),
+          new THREE.Vector2(0.40, 2.85),
+          new THREE.Vector2(0.56, 3.65),
+          new THREE.Vector2(0.01, 3.78)
+        ];
+        const trunkGeo = new THREE.LatheGeometry(trunkPts, 20);
+        const trunk = createOutlinedMesh(trunkGeo, barkMat, 0.028, true, 12.4, 0.048);
+        tree.add(trunk);
+
+        // Broken branch stubs at crown
+        [
+          { x: -0.34, y: 3.55, z: 0.12, rz: 0.44, rx: 0.15, h: 0.72 },
+          { x: 0.30, y: 3.60, z: -0.08, rz: -0.40, rx: -0.1, h: 0.78 },
+          { x: 0.06, y: 3.64, z: 0.28, rz: 0.12, rx: 0.38, h: 0.65 },
+          { x: -0.08, y: 3.62, z: -0.28, rz: -0.15, rx: -0.36, h: 0.68 }
+        ].forEach((b, idx) => {
+          const stubGeo = new THREE.CylinderGeometry(0.095, 0.145, b.h, 10);
+          stubGeo.translate(0, b.h * 0.5, 0);
+          const stub = createOutlinedMesh(stubGeo, barkMat, 0.022, true, 20 + idx * 3, 0.028);
+          stub.position.set(b.x, b.y, b.z);
+          stub.rotation.set(b.rx, 0, b.rz);
+          tree.add(stub);
+        });
+
+        return tree;
+      }
+
+      function buildOutlinedTable() {
+        const table = new THREE.Group();
+
+        const woodCanvas = document.createElement('canvas');
+        woodCanvas.width = 256; woodCanvas.height = 256;
+        const ctx = woodCanvas.getContext('2d');
+        ctx.fillStyle = '#c88a4b';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = '#090b10';
+        ctx.lineWidth = 4;
+        [64, 128, 192].forEach(y => {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.quadraticCurveTo(128, y + 4, 256, y);
+          ctx.stroke();
+        });
+        const woodTex = new THREE.CanvasTexture(woodCanvas);
+        const woodMat = makeGlossyCelMat({ map: woodTex, shininess: 65 });
+
+        // Realistic waist-height table (~0.78m high, 1.55m wide, 0.88m deep)
+        const topGeo = new THREE.BoxGeometry(1.55, 0.09, 0.88, 8, 2, 6);
+        const topMesh = createOutlinedMesh(topGeo, woodMat, 0.018, true, 31.2, 0.022);
+        topMesh.position.y = 0.78;
+        table.add(topMesh);
+
+        [
+          [-0.64, -0.33], [0.64, -0.33],
+          [-0.64, 0.33], [0.64, 0.33]
+        ].forEach(([lx, lz], idx) => {
+          const legGeo = new THREE.CylinderGeometry(0.052, 0.042, 0.76, 10);
+          const leg = createOutlinedMesh(legGeo, woodMat, 0.015, true, 40 + idx * 4, 0.018);
+          leg.position.set(lx, 0.38, lz);
+          leg.rotation.z = (idx % 2 === 0 ? 0.025 : -0.025);
+          table.add(leg);
+        });
+
+        // Ink-outlined coffee mug on the table
+        const mugMat = makeGlossyCelMat({ color: 0xf8fafc, shininess: 85 });
+        const mugGeo = new THREE.CylinderGeometry(0.062, 0.055, 0.125, 14);
+        const mug = createOutlinedMesh(mugGeo, mugMat, 0.012, true, 55, 0.008);
+        mug.position.set(0.32, 0.885, 0.12);
+        table.add(mug);
+
+        return table;
+      }
+
+      function buildOutlinedCar() {
+        const car = new THREE.Group();
+
+        const bodyMat = makeGlossyCelMat({ color: 0xdc2626, specular: 0xffffff, shininess: 95 });
+        const glassMat = makeGlossyCelMat({ color: 0x38bdf8, specular: 0xffffff, shininess: 110 });
+        const tireMat = makeGlossyCelMat({ color: 0x1e293b, shininess: 35 });
+        const rimMat = makeGlossyCelMat({ color: 0xe2e8f0, shininess: 80 });
+        const lightMat = makeGlossyCelMat({ color: 0xfef08a, shininess: 100 });
+
+        // Realistic full-size sedan proportions (~4.1m long, ~1.72m wide, ~1.48m tall relative to 1.74m humans)
+        const lowerGeo = new THREE.BoxGeometry(4.05, 0.62, 1.72, 12, 4, 8);
+        const lower = createOutlinedMesh(lowerGeo, bodyMat, 0.024, true, 61.5, 0.028);
+        lower.position.y = 0.62;
+        car.add(lower);
+
+        // Cabin roof
+        const cabinGeo = new THREE.BoxGeometry(2.15, 0.56, 1.48, 10, 4, 6);
+        const cPos = cabinGeo.attributes.position;
+        for (let i = 0; i < cPos.count; i++) {
+          const y = cPos.getY(i);
+          if (y > 0) {
+            cPos.setX(i, cPos.getX(i) * 0.78);
+            cPos.setZ(i, cPos.getZ(i) * 0.86);
+          }
+        }
+        cPos.needsUpdate = true;
+        cabinGeo.computeVertexNormals();
+        const cabin = createOutlinedMesh(cabinGeo, bodyMat, 0.022, true, 67.2, 0.024);
+        cabin.position.set(-0.15, 1.18, 0);
+        car.add(cabin);
+
+        // Windshield & side windows
+        const windGeo = new THREE.BoxGeometry(2.20, 0.38, 1.51, 4, 2, 4);
+        const wind = createOutlinedMesh(windGeo, glassMat, 0.014, false, 71, 0.012);
+        wind.position.set(-0.15, 1.15, 0);
+        car.add(wind);
+
+        // Headlights
+        [-0.56, 0.56].forEach((hz, idx) => {
+          const hlGeo = new THREE.SphereGeometry(0.13, 10, 8);
+          hlGeo.scale(0.5, 1, 1);
+          const hl = createOutlinedMesh(hlGeo, lightMat, 0.014, false, 75 + idx, 0.008);
+          hl.position.set(2.02, 0.66, hz);
+          car.add(hl);
+        });
+
+        // 4 Full-Size Outlined Wheels (0.68m diameter)
+        [
+          [-1.24, -0.88], [1.24, -0.88],
+          [-1.24, 0.88], [1.24, 0.88]
+        ].forEach(([wx, wz], idx) => {
+          const wheelGrp = new THREE.Group();
+          wheelGrp.position.set(wx, 0.34, wz);
+
+          const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18);
+          tireGeo.rotateX(Math.PI / 2);
+          const tire = createOutlinedMesh(tireGeo, tireMat, 0.018, true, 80 + idx * 3, 0.016);
+
+          const hubGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.26, 12);
+          hubGeo.rotateX(Math.PI / 2);
+          const hub = createOutlinedMesh(hubGeo, rimMat, 0.012, false, 90 + idx, 0.008);
+
+          wheelGrp.add(tire, hub);
+          car.add(wheelGrp);
+        });
+
+        return car;
+      }
+
+      // =========================================================================
+      // 6. FULLSCREEN SCENE SETUP (DRAG TO ORBIT & SCROLL TO ZOOM)
+      // =========================================================================
+      const container = document.getElementById('viewportContainer');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x8ec3eb);
+      scene.fog = new THREE.FogExp2(0x8ec3eb, 0.018);
+
+      const camera = new THREE.PerspectiveCamera(38, container.clientWidth / container.clientHeight, 0.1, 140);
+      camera.position.set(0.2, 2.55, 9.6);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0, 1.15, -0.35);
+      controls.minDistance = 1.1;
+      controls.maxDistance = 24;
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x64748b, 0.85));
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+      sunLight.position.set(5, 11, 7);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.camera.near = 1;
+      sunLight.shadow.camera.far = 35;
+      const d = 8;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      const rimLight = new THREE.DirectionalLight(0xffffff, 0.55);
+      rimLight.position.set(-6, 6, -5);
+      scene.add(rimLight);
+
+      const groundTex = (() => {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 4;
+        for (let i = 0; i <= 512; i += 128) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(16, 16);
+        return t;
+      })();
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(60, 60),
+        makeGlossyCelMat({ map: groundTex, specular: 0xcbd5e1, shininess: 35 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Spawn the 3 characters in front
+      const characters = [];
+      const charPositions = [
+        { x: -1.55, z: 1.45, ry: 0.18 },
+        { x: 0.0,   z: 1.65, ry: 0.0 },
+        { x: 1.55,  z: 1.45, ry: -0.18 }
+      ];
+      CHARACTER_ROSTER.forEach((spec, idx) => {
+        const charObj = buildComicCharacter(spec);
+        const pos = charPositions[idx];
+        charObj.position.set(pos.x, 0, pos.z);
+        charObj.rotation.y = pos.ry;
+        scene.add(charObj);
+        characters.push(charObj);
+      });
+
+      // Spawn the 3 realistic-scale outlined props (Tree, Table, Car) behind them
+      const treeProp = buildOutlinedTree();
+      treeProp.position.set(-3.15, 0, -1.65);
+      scene.add(treeProp);
+
+      const tableProp = buildOutlinedTable();
+      tableProp.position.set(-0.35, 0, -1.15);
+      scene.add(tableProp);
+
+      const carProp = buildOutlinedCar();
+      carProp.position.set(3.25, 0, -1.85);
+      carProp.rotation.y = -0.38;
+      scene.add(carProp);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      });
+
+      // =========================================================================
+      // 7. REAL-TIME ANIMATION LOOP (LIVE FACES & IDLE TALK MOTION)
+      // =========================================================================
+      const clock = new THREE.Clock();
+      const charExpressions = ['smirk', 'happy', 'smirk'];
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+
+        characters.forEach((ch, idx) => {
+          const rig = ch.userData.rig;
+          const phase = idx * 1.1;
+
+          // Real-time facial idle animation (blinks, eye darting, mouth movement)
+          const blinkCycle = (t * 0.42 + idx * 0.37) % 1.0;
+          const isBlinking = blinkCycle > 0.94 ? 1.0 : 0.0;
+          const lookX = Math.sin(t * 0.9 + phase * 1.4) * 0.65;
+          const lookY = Math.cos(t * 0.65 + phase) * 0.35;
+          const talkWave = Math.sin(t * 7.5 + phase) * Math.max(0, Math.sin(t * 1.3 + phase * 2.0));
+          const mouthOpen = Math.max(0, talkWave) * 0.85;
+          const browBounce = Math.sin(t * 2.8 + phase) * 0.5 + 0.5;
+
+          drawDynamicFace(ch.userData.faceCanvas, ch.userData.spec, {
+            expression: charExpressions[idx],
+            blink: isBlinking,
+            lookX,
+            lookY,
+            mouthOpen,
+            browBounce
+          });
+          ch.userData.faceTex.needsUpdate = true;
+
+          const bounce = Math.abs(Math.sin(t * 3.2 + phase)) * 0.025;
+          rig.pelvisGroup.position.y = rig.baseHipY + bounce;
+          rig.pelvisGroup.rotation.z = Math.sin(t * 1.8 + phase) * 0.04;
+          rig.headGroup.rotation.y = Math.sin(t * 1.4 + phase) * 0.22;
+          rig.headGroup.rotation.z = Math.cos(t * 2.4 + phase) * 0.07;
+
+          rig.armL.shoulder.rotation.z = -0.35 - Math.sin(t * 3.2 + phase) * 0.22;
+          rig.armL.shoulder.rotation.x = -0.25 + Math.cos(t * 2.5 + phase) * 0.15;
+          rig.armL.elbow.rotation.x = -0.55 - Math.sin(t * 3.2 + phase) * 0.25;
+
+          rig.armR.shoulder.rotation.z = 0.35 + Math.cos(t * 2.8 + phase) * 0.25;
+          rig.armR.shoulder.rotation.x = -0.35 + Math.sin(t * 3.0 + phase) * 0.2;
+          rig.armR.elbow.rotation.x = -0.65 - Math.cos(t * 2.8 + phase) * 0.25;
+        });
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      if (document.readyState === 'complete') {
+        animate();
+      } else {
+        window.addEventListener('load', animate);
+      }
+    })();
+  </script>
+</body>
+</html>
