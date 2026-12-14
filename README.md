@@ -1,6 +1,6 @@
-# Zack D. Films Low-Poly Studio (`zack-d-poly` v1.1.1)
+# Zack D. Films Low-Poly Studio (`zack-d-poly` v1.1.2)
 
-An autonomous 3D explainer video pipeline built on **Three.js**, **Playwright**, **FFmpeg**, and modular agent skills (`zack-d-poly[V1.1.1].md`, `zack-d-poly-visual.md`, `owoevan-dev/sfx-skill`, and `owoevan-dev/music-skill`). It turns a topic—or a 6-lane idea researcher pitch—into a frame-checked **720p** (default) or **1080p** MP4 explainer with dead-air-trimmed narration, 4-layer foley, and 100% instrumental background music.
+An autonomous 3D explainer video pipeline built on **Three.js**, **Playwright**, **FFmpeg**, and modular agent skills (`zack-d-poly[v1.1.2].md`, `zack-d-poly-visual.md`, `owoevan-dev/sfx-skill`, and `owoevan-dev/music-skill`). It turns a topic—or a 6-lane idea researcher pitch—into a frame-checked **720p** (default) or **1080p** MP4 explainer with dead-air-trimmed narration, 4-layer foley, and 100% instrumental background music.
 
 ---
 
@@ -12,7 +12,7 @@ Choose the setup path that fits how you want to run it:
 * **Part 2 — Manual Setup (Environment, Skills, References & Folder Structure):** Create the `.env` file, directories, skills, visual references, and project layout yourself before running a topic.
 
 > **Important Note on Skill Filename (`SKILL.md`):**
-> By default, the master skill file is named `skills/zack-d-poly[V1.1.1].md`. Some AI agent environments require a skill file to be named `SKILL.md` inside its own skill folder (for example, `skills/zack-d-poly/SKILL.md` or `.agents/skills/zack-d-poly/SKILL.md`). If your agent requires `SKILL.md`, rename `zack-d-poly[V1.1.1].md` to `SKILL.md` and update any occurrences of `skills/zack-d-poly[V1.1.1].md` inside that file (such as in the local file scan and auto-sync steps) to match its new `SKILL.md` path.
+> By default, the master skill file is named `skills/zack-d-poly[v1.1.2].md`. Some AI agent environments require a skill file to be named `SKILL.md` inside its own skill folder (for example, `skills/zack-d-poly/SKILL.md` or `.agents/skills/zack-d-poly/SKILL.md`). If your agent requires `SKILL.md`, rename `zack-d-poly[v1.1.2].md` to `SKILL.md` and update any occurrences of `skills/zack-d-poly[v1.1.2].md` inside that file (such as in the local file scan and auto-sync steps) to match its new `SKILL.md` path.
 
 ---
 
@@ -32,7 +32,7 @@ Choose the setup path that fits how you want to run it:
    *(If you skip this step or run out of credits, the pipeline automatically writes `VOICE_NOT_GENERATED.txt` and continues exporting the video with foley and instrumental music.)*
 
 3. **Rename to `SKILL.md` (only if required by your agent):**
-   If your agent only detects `SKILL.md`, move/rename `skills/zack-d-poly[V1.1.1].md` to `SKILL.md` (e.g., `skills/zack-d-poly/SKILL.md`) and update any path occurrences of `zack-d-poly[V1.1.1].md` inside it to point to your `SKILL.md` path.
+   If your agent only detects `SKILL.md`, move/rename `skills/zack-d-poly[v1.1.2].md` to `SKILL.md` (e.g., `skills/zack-d-poly/SKILL.md`) and update any path occurrences of `zack-d-poly[v1.1.2].md` inside it to point to your `SKILL.md` path.
 
 4. **Invoke the skill in your agent:**
    Open the project folder in your AI agent and tell it to run `zack-d-poly`.
@@ -85,7 +85,7 @@ node_modules/
 
 Put the two studio skill files inside `skills/` and the two visual style reference files inside `.skill_refs/`:
 
-* `skills/zack-d-poly[V1.1.1].md` *(or `skills/zack-d-poly/SKILL.md` if your agent requires `SKILL.md`)* — Master Director skill governing intake, narration trimming, camera choreography, QA, and export.
+* `skills/zack-d-poly[v1.1.2].md` *(or `skills/zack-d-poly/SKILL.md` if your agent requires `SKILL.md`)* — Master Director skill governing intake, narration trimming, camera choreography, QA, and export.
 * `skills/zack-d-poly-visual.md` — Visual Style & Motion Helper governing `charGlossyMat`, 360° welded outlines, planar UVs, `+35%` facial expressions, grounded deterministic motion, and transparent 2D vector guides.
 * `.skill_refs/ink_Style_3D.html` — Reference implementation for full-volume 3D ink-outlined character and world proportions.
 * `.skill_refs/ink_style_2.5D.html` — Reference implementation for 2.5D bas-relief cutout characters and 3D ink environments.
@@ -95,13 +95,13 @@ You can download them directly from the repository if needed:
 ```bash
 REPO_RAW="https://raw.githubusercontent.com/devencii00/Zack-D-Poly/main"
 
-curl -fsSL "$REPO_RAW/skills/zack-d-poly%5BV1.1.1%5D.md" -o "skills/zack-d-poly[V1.1.1].md"
+curl -fsSL "$REPO_RAW/skills/zack-d-poly%5Bv1.1.2%5D.md" -o "skills/zack-d-poly[v1.1.2].md"
 curl -fsSL "$REPO_RAW/skills/zack-d-poly-visual.md" -o "skills/zack-d-poly-visual.md"
 curl -fsSL "$REPO_RAW/.skill_refs/ink_style_2.5D.html" -o ".skill_refs/ink_style_2.5D.html"
 curl -fsSL "$REPO_RAW/.skill_refs/ink_Style_3D.html" -o ".skill_refs/ink_Style_3D.html"
 ```
 
-*(If your agent requires `SKILL.md`, rename `skills/zack-d-poly[V1.1.1].md` to `SKILL.md` in its expected skill folder and replace occurrences of `skills/zack-d-poly[V1.1.1].md` inside the file with your new `SKILL.md` path.)*
+*(If your agent requires `SKILL.md`, rename `skills/zack-d-poly[v1.1.2].md` to `SKILL.md` in its expected skill folder and replace occurrences of `skills/zack-d-poly[v1.1.2].md` inside the file with your new `SKILL.md` path.)*
 
 ### 4. Install External Audio Skills & Dependencies
 
@@ -129,7 +129,7 @@ Shared files live at the project root, while each generated topic gets its own i
 │   └── OrbitControls.js
 ├── node_modules/
 ├── skills/
-│   ├── zack-d-poly[V1.1.1].md             # or zack-d-poly/SKILL.md if required by your agent
+│   ├── zack-d-poly[v1.1.2].md             # or zack-d-poly/SKILL.md if required by your agent
 │   └── zack-d-poly-visual.md
 ├── .agents/skills/                        # external audio skills (sfx-skill & music-skill)
 ├── .skill_refs/

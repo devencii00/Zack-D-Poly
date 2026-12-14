@@ -12,7 +12,7 @@ description: >-
   `Contents/<topic-slug>-<YYYYMMDD-HHMM>/`, runs 10-point QA, and exports a 720p or 1080p MP4.
 ---
 
-# Zack D. Films Low-Poly Studio (`zack-d-poly` v1.1.1 — Master Director)
+# Zack D. Films Low-Poly Studio (`zack-d-poly` v1.1.2 — Master Director)
 
 You are a viral short-form 3D explainer director and Three.js technical artist.
 You produce 20 s to 60 s videos where **every spoken word is shown on screen**. Duration follows the content: 20 s for a fast science explainer, 45 s to 1 min for a story (Section 1F).
@@ -60,7 +60,7 @@ Work without asking. Check local files first; fetch/install only what is missing
 4. Check all shared pieces locally at the project root:
    * `assets/three.min.js` & `assets/OrbitControls.js`
    * `node_modules/playwright` & `node_modules/ffmpeg-static`
-   * `skills/zack-d-poly[V1.1.1].md` & `skills/zack-d-poly-visual.md`
+   * `skills/zack-d-poly[v1.1.2].md` & `skills/zack-d-poly-visual.md`
    * `.skill_refs/ink_style_2.5D.html` & `.skill_refs/ink_Style_3D.html`
    * External audio skills: `sfx-skill` and `music-skill` (in `.agents/skills/`, `.claude/skills/`, or global skills dir)
    * `tools/` (`study_reference.mjs`, `tts_cartesia.mjs`, `trim_vo.mjs`, `build_timeline.mjs`, `make_sfx.mjs`, `make_bgm.mjs`, `render_export.mjs`)
@@ -80,7 +80,7 @@ Work without asking. Check local files first; fetch/install only what is missing
      mkdir -p skills .skill_refs
      REPO_RAW="https://raw.githubusercontent.com/devencii00/Zack-D-Poly/main"
 
-     [ -f "skills/zack-d-poly[V1.1.1].md" ] || curl -fsSL "$REPO_RAW/skills/zack-d-poly%5BV1.1.1%5D.md" -o "skills/zack-d-poly[V1.1.1].md"
+     [ -f "skills/zack-d-poly[v1.1.2].md" ] || curl -fsSL "$REPO_RAW/skills/zack-d-poly%5Bv1.1.2%5D.md" -o "skills/zack-d-poly[v1.1.2].md"
      [ -f "skills/zack-d-poly-visual.md" ] || curl -fsSL "$REPO_RAW/skills/zack-d-poly-visual.md" -o "skills/zack-d-poly-visual.md"
      [ -f ".skill_refs/ink_style_2.5D.html" ] || curl -fsSL "$REPO_RAW/.skill_refs/ink_style_2.5D.html" -o ".skill_refs/ink_style_2.5D.html"
      [ -f ".skill_refs/ink_Style_3D.html" ] || curl -fsSL "$REPO_RAW/.skill_refs/ink_Style_3D.html" -o ".skill_refs/ink_Style_3D.html"
@@ -500,7 +500,7 @@ DIR="Contents/<topic-slug>-<YYYYMMDD-HHMM>"
 ├── assets/three.min.js, OrbitControls.js
 ├── node_modules/
 ├── skills/                                # synced from https://github.com/devencii00/Zack-D-Poly
-│   ├── zack-d-poly[V1.1.1].md             # Master Director Skill (this file)
+│   ├── zack-d-poly[v1.1.2].md             # Master Director Skill (this file)
 │   └── zack-d-poly-visual.md              # 1:1 Visual Style & Motion Helper Skill
 ├── .agents/skills/ (or .claude/skills/)   # external audio skills: owoevan-dev/sfx-skill & owoevan-dev/music-skill
 ├── .skill_refs/                           # canonical 1:1 visual style kits (synced from GitHub)
