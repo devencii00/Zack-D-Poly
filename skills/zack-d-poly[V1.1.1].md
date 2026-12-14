@@ -267,15 +267,32 @@ Write `Contents/<topic-slug>-<YYYYMMDD-HHMM>/03_narration_visual_sync.md` before
 Generate `vo_clip1.wav` … `vo_clipN.wav` inside `Contents/<topic-slug>-<YYYYMMDD-HHMM>/audio/`:
 
 ```js
+import fs from "node:fs";
+
+// Lightweight .env loader (zero external dependencies)
+if (fs.existsSync(".env")) {
+  for (const line of fs.readFileSync(".env", "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
+    if (m && !process.env[m[1]]) {
+      process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
+    }
+  }
+}
+
 async function cartesia(text, opts = {}) {
+  const apiKey = process.env.CARTESIA_API_KEY;
+  if (!apiKey || apiKey === "your_api_key_here") {
+    throw new Error("Missing CARTESIA_API_KEY in .env or environment");
+  }
+
   const {
-    apiKey  = process.env.CARTESIA_API_KEY || "sk_car_WVFSum1iutEgcz4XeS37a7",
     voiceId = "47c38ca4-5f35-497b-b1a3-415245fb35e1",
     modelId = "sonic-3.6",
     speed   = 1.08,
     volume  = 1.1,
     emotion = "excited",
   } = opts;
+
   const res = await fetch("https://api.cartesia.ai/tts/bytes", {
     method: "POST",
     headers: {
