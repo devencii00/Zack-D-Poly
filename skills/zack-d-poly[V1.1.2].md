@@ -1,5 +1,5 @@
 ---
-name: zackd-threejs-studio-v11
+name: zackd-threejs-studio-v12
 version: "1.1.2"
 description: >-
   Autonomous Zack D. Films-style 3D explainer director. Orchestrates a 7-step intake,
